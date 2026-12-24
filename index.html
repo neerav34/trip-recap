@@ -100,7 +100,7 @@
         <button class="btn" id="export" disabled>Export MP4</button>
       </div>
       <div class="status" id="status"></div>
-      <div class="hint">Tip: add the country if a place is ambiguous (“Paris, France”), or type coordinates like “48.85, 2.35”. Instagram story segments are 60s max. Add music in Instagram with the music sticker.</div>
+      <div class="hint">Tip: add the country if a place is ambiguous (“Paris, France”). If the map can't find a place, pin it yourself: “Deoban @ 30.70, 77.87”. Instagram story segments are 60s max. Add music in Instagram with the music sticker.</div>
     </div>
   </div>
   <div class="stage">
@@ -198,7 +198,7 @@ const zoomFor = (spanKm, lat, frac = 0.72) => Math.log2(78271.5 * Math.cos(rad(l
 const cache = JSON.parse(localStorage.getItem('tr-geo') || '{}');
 let lastGeo = 0;
 async function geocode(q) {
-  const m = q.match(/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/);
+  const m = q.replace(/^.*@/, '').match(/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/); // "lat, lng" or "Name @ lat, lng"
   if (m) return { ll: [+m[2], +m[1]], country: '', cc: '', display: `${m[1]}, ${m[2]}` };
   const key = q.trim().toLowerCase();
   if (cache[key]) return cache[key];
@@ -660,7 +660,7 @@ async function build() {
       res.textContent = g ? '✓ ' + g.display : 'Not found: add the country or use coordinates';
       res.classList.toggle('bad', !g);
       if (!g) throw new Error(`Couldn't find “${s.q}”.`);
-      stops.push({ ...g, name: s.q.split(',')[0].trim(), mode: s.mode });
+      stops.push({ ...g, name: s.q.split(/[,@]/)[0].trim(), mode: s.mode });
     }
     let num = 0;
     stops.forEach((s, k) => { s.place = stops.findIndex(o => hav(o.ll, s.ll) < 2); s.revisit = s.place < k; if (!s.revisit) s.num = ++num; });
