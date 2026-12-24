@@ -88,6 +88,8 @@
           <select id="speed"><option value="fit" selected>Fit one story (60s)</option><option value="1.3">Relaxed</option><option value="1">Normal</option><option value="0.75">Snappy</option></select></div>
         <div><label class="f" for="camera">Camera</label>
           <select id="camera"><option value="fixed">Fixed map (renders in seconds)</option><option value="cinematic">Cinematic fly-through (slow render)</option></select></div>
+        <div><label class="f" for="zoom">Zoom at each place</label>
+          <select id="zoom"><option value="3">Close</option><option value="4" selected>Closer</option><option value="5">Closest (map takes longer to load)</option></select></div>
       </div>
       <div class="row2">
         <div><label class="f" for="fps">Smoothness</label>
@@ -203,9 +205,9 @@ async function geocode(q) {
   const wait = 1100 - (Date.now() - lastGeo); // Nominatim policy: max 1 request/second
   if (wait > 0) await new Promise(r => setTimeout(r, wait));
   lastGeo = Date.now();
-  const res = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&addressdetails=1&accept-language=en&q=${encodeURIComponent(q)}`);
-  if (!res.ok) throw new Error(`Place search failed (${res.status}). Try again in a minute.`);
-  const [hit] = await res.json();
+  // Nominatim is exact but rate-limited; if it errors or blocks us, Photon answers instead
+  const hit = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&addressdetails=1&accept-language=en&q=${encodeURIComponent(q)}`)
+    .then(r => r.ok ? r.json() : []).then(j => j[0]).catch(() => null);
   const g = hit ? { ll: [+hit.lon, +hit.lat], country: hit.address?.country || '', cc: hit.address?.country_code || '', display: hit.display_name }
     : await photon(q); // Nominatim needs exact spelling; Photon tolerates typos ("Dayara Bugyaal")
   if (!g) return null;
@@ -388,7 +390,7 @@ function glass(x, y, w, h, r) {
 const fmt = n => Math.round(n).toLocaleString('en-US');
 const visible = ll => { const c = map.getCenter(); return hav([c.lng, c.lat], ll) < R * 1.3; };
 const PHONE = matchMedia('(pointer: coarse)').matches;
-const RES = PHONE ? 2 : 4; // fixed mode renders the map at RES× so zooming in stays sharp; phones can't hold a 4× image
+let RES = 4; // fixed mode renders the map at RES× so zooming in stays sharp; set per build (phones max 2×: iPhone canvas limit)
 let camv = { s: 1, cx: W / 2, cy: H / 2 };
 const view = ([x, y]) => [(x - camv.cx) * camv.s + W / 2, (y - camv.cy) * camv.s + H / 2];
 const raw = ll => { const p = map.project(ll); return [p.x, p.y]; };
@@ -611,7 +613,7 @@ function drawRoutes2D(st) {
   ctx.restore();
 }
 function composite() {
-  if (!cur || !trip) return;
+  if (!cur || !trip || (trip.fixed && !trip.still)) return; // fixed map still loading
   ctx.globalAlpha = 1;
   ctx.drawImage(space, 0, 0);
   if (trip.fixed) { ctx.globalAlpha = cur.type === 'intro' ? smooth(.05, .55, cur.t) : 1; ctx.drawImage(trip.still, (camv.cx - W / 2 / camv.s) * RES, (camv.cy - H / 2 / camv.s) * RES, W / camv.s * RES, H / camv.s * RES, 0, 0, W, H); ctx.globalAlpha = 1; }
@@ -660,14 +662,18 @@ function readForm() {
   return {
     title: $('title').value.trim() || 'My Trip', subtitle: $('subtitle').value.trim(),
     stops: [...form.stopsEl.children].map(r => ({ q: r.querySelector('input').value.trim(), mode: r.querySelector('select').value })),
-    basemap: $('basemap').value, accent: $('accent').value, speed: $('speed').value, fps: $('fps').value, camera: $('camera').value,
+    basemap: $('basemap').value, accent: $('accent').value, speed: $('speed').value, fps: $('fps').value, camera: $('camera').value, zoom: $('zoom').value,
   };
 }
 const save = () => localStorage.setItem('tr-form-v2', JSON.stringify(readForm()));
-const saved = JSON.parse(localStorage.getItem('tr-form-v2') || 'null') || DEFAULT;
+let saved = JSON.parse(localStorage.getItem('tr-form-v2') || 'null') || DEFAULT;
+if (location.hash.startsWith('#trip=')) {
+  try { const t = JSON.parse(decodeURIComponent(location.hash.slice(6))); saved = { ...saved, title: t.title, subtitle: t.subtitle, stops: fromText(t.list) }; }
+  catch { /* malformed link: keep the saved trip */ }
+}
 $('title').value = saved.title; $('subtitle').value = saved.subtitle;
-for (const k of ['basemap', 'accent', 'speed', 'fps', 'camera']) if (saved[k]) $(k).value = saved[k];
-renderStops(saved.stops);
+for (const k of ['basemap', 'accent', 'speed', 'fps', 'camera', 'zoom']) if (saved[k]) $(k).value = saved[k];
+renderStops(saved.stops); save();
 document.addEventListener('input', save);
 $('add').onclick = () => { const s = readForm().stops; s.push({ q: '', mode: 'plane' }); renderStops(s); save(); form.stopsEl.lastChild.querySelector('input').focus(); };
 $('astext').onclick = () => {
@@ -720,10 +726,10 @@ async function build() {
     const uniq = stops.filter(s => !s.revisit), lngs = uniq.map(s => s.disp[0]), lats = uniq.map(s => s.disp[1]);
     const center = [(Math.min(...lngs) + Math.max(...lngs)) / 2, (Math.min(...lats) + Math.max(...lats)) / 2];
     const wKm = (Math.max(...lngs) - Math.min(...lngs)) * 111.32 * Math.cos(rad(center[1])), hKm = (Math.max(...lats) - Math.min(...lats)) * 111.32;
-    basemap = f.basemap; accent = f.accent; flat = f.camera !== 'cinematic';
+    basemap = f.basemap; accent = f.accent; flat = f.camera !== 'cinematic'; RES = PHONE ? 2 : +f.zoom;
     const fitZoom = clamp(Math.min(zoomFor(wKm * 1.25, center[1], (W - 200) / W), zoomFor(hKm * 1.25, center[1], 780 / W)), 1.8, BASEMAPS[basemap].zStop);
     trip = {
-      title: f.title, subtitle: f.subtitle, stops, legs, zStop: f.camera === 'cinematic' ? BASEMAPS[basemap].zStop : fitZoom + Math.log2(3.4),
+      title: f.title, subtitle: f.subtitle, stops, legs, zStop: f.camera === 'cinematic' ? BASEMAPS[basemap].zStop : fitZoom + Math.log2(RES * .85),
       km: legs.reduce((s, l) => s + l.km, 0), places: uniq.length, trips: legs.filter((l, k) => stops[k].place === 0).length, countries: new Set(stops.map(s => s.cc || s.country).filter(Boolean)).size || 1,
       fit: { center, zoom: fitZoom },
     };
