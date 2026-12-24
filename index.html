@@ -1,0 +1,873 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Trip Recap — animated travel map video</title>
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.css">
+<script src="https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,700;9..144,900&family=Inter:wght@500;600;700;800&display=swap">
+<style>
+  :root { --bg:#07080f; --panel:#10131f; --line:#232840; --text:#e9ecf5; --muted:#8a91a8; --accent:#ffc94d; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:radial-gradient(1200px 800px at 70% 20%, #18204a 0%, var(--bg) 60%); color:var(--text); font:15px/1.4 Inter, system-ui, sans-serif; min-height:100vh; }
+  .app { display:grid; grid-template-columns: minmax(340px, 460px) 1fr; gap:32px; padding:28px; max-width:1300px; margin:0 auto; }
+  @media (max-width: 900px) { .app { grid-template-columns: 1fr; } }
+  @media (max-width: 520px) {
+    .app { padding:16px; gap:20px; } .panel { padding:14px; }
+    .stop { grid-template-columns: 20px 92px 1fr 26px; gap:6px; } .stop .res { grid-column: 2 / 4; }
+    input[type=text], select { padding:9px 10px; }
+  }
+  h1 { font:900 34px/1.05 Fraunces, serif; margin:0 0 4px; letter-spacing:-.5px; }
+  .lede { color:var(--muted); margin:0 0 22px; }
+  .panel { background:rgba(16,19,31,.85); border:1px solid var(--line); border-radius:18px; padding:20px; }
+  label.f { display:block; font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); margin:0 0 6px; }
+  input, select, button { font:inherit; color:inherit; }
+  input[type=text], select { width:100%; background:#0a0c16; border:1px solid var(--line); border-radius:10px; padding:10px 12px; outline:none; }
+  input[type=text]:focus, select:focus { border-color:var(--accent); }
+  .row2 { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:14px; }
+  .stops { display:flex; flex-direction:column; gap:8px; margin:6px 0 10px; }
+  .stop { display:grid; grid-template-columns: 28px 118px 1fr 32px; gap:8px; align-items:start; }
+  .stop .n { width:28px; height:40px; display:grid; place-items:center; font-weight:800; color:var(--accent); }
+  .stop .res { grid-column: 3 / 4; font-size:12px; color:var(--muted); margin-top:-4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .stop .res.bad { color:#ff7b7b; }
+  .stop select:disabled { opacity:.35; }
+  .x { height:40px; border:0; background:transparent; color:var(--muted); cursor:pointer; font-size:20px; border-radius:8px; }
+  .x:hover { background:#1b2034; color:#fff; }
+  .btn { border:1px solid var(--line); background:#151a2c; border-radius:12px; padding:11px 16px; cursor:pointer; font-weight:700; }
+  .btn:hover { border-color:#3a4266; }
+  .btn.primary { background:var(--accent); color:#1a1300; border-color:transparent; }
+  .btn.primary:hover { filter:brightness(1.07); }
+  .btn:disabled { opacity:.5; cursor:not-allowed; }
+  .actions { display:flex; gap:10px; flex-wrap:wrap; margin-top:16px; }
+  .status { margin-top:12px; color:var(--muted); min-height:20px; font-size:14px; }
+  .status.err { color:#ff8b8b; }
+  .stage { display:flex; flex-direction:column; align-items:center; gap:14px; }
+  .phone { position:relative; height:min(78vh, 820px); aspect-ratio:9/16; border-radius:28px; overflow:hidden; border:1px solid #2a3150; box-shadow:0 40px 120px rgba(0,0,0,.6), 0 0 0 8px #0c0f1b; background:#000; }
+  .phone canvas { width:100%; height:100%; display:block; }
+  .controls { display:flex; align-items:center; gap:12px; width:min(100%, 520px); }
+  .controls input[type=range] { flex:1; accent-color:var(--accent); }
+  .time { font-variant-numeric:tabular-nums; color:var(--muted); font-size:13px; min-width:86px; text-align:right; }
+  .bar { width:min(100%,520px); height:6px; background:#1a1f33; border-radius:4px; overflow:hidden; display:none; }
+  .bar > i { display:block; height:100%; width:0; background:var(--accent); }
+  #map { position:fixed; left:-30000px; top:0; width:1080px; height:1920px; }
+  textarea { width:100%; min-height:300px; margin-top:10px; background:#0a0c16; border:1px solid var(--line); border-radius:10px; padding:12px; font:14px/1.6 ui-monospace, Menlo, monospace; color:var(--text); outline:none; resize:vertical; }
+  .pill { display:inline-block; background:rgba(255,201,77,.12); color:var(--accent); border:1px solid rgba(255,201,77,.35); border-radius:99px; padding:5px 12px; font-size:13px; font-weight:700; margin-bottom:12px; }
+  .warn { background:#2a1d08; border:1px solid #6b4a12; color:#ffd98a; border-radius:12px; padding:10px 14px; margin:-8px 0 18px; font-size:14px; }
+  .ended { min-height:100vh; display:grid; place-items:center; text-align:center; padding:24px; }
+  .hint { color:var(--muted); font-size:12px; margin-top:14px; }
+</style>
+</head>
+<body>
+<div class="app">
+  <div>
+    <div class="pill" id="left" hidden></div>
+    <h1>Trip Recap</h1>
+    <p class="lede">Add your stops in order and how you got to each one. Then export a 1080×1920 MP4 for your Instagram story. Free, no app, no watermark.</p>
+    <div class="warn" id="inapp" hidden>Opened from Instagram? Tap <b>•••</b> at the top right, then <b>Open in browser</b>. Saving the video doesn't work inside Instagram.</div>
+    <div class="panel">
+      <div class="row2">
+        <div><label class="f" for="title">Trip title</label><input type="text" id="title" placeholder="Euro Summer"></div>
+        <div><label class="f" for="subtitle">Subtitle</label><input type="text" id="subtitle" placeholder="June 2026"></div>
+      </div>
+      <label class="f">Stops · how you got there</label>
+      <div class="stops" id="stops"></div>
+      <div style="display:flex;gap:8px"><button class="btn" id="add">+ Add stop</button><button class="btn" id="astext">Type as list</button></div>
+      <textarea id="list" hidden spellcheck="false" placeholder="Delhi&#10;bus Dehradun&#10;drive Dayara Bugyal&#10;flight Pune"></textarea>
+      <div class="hint" id="listhint" hidden>One stop per line. Start a line with how you got there: flight, drive, bus, train, ferry, bike or walk. The first line is where you start.</div>
+      <div class="row2" style="margin-top:18px">
+        <div><label class="f" for="basemap">Map look</label>
+          <select id="basemap"><option value="satellite">Satellite</option><option value="dark">Midnight</option><option value="light">Daylight</option></select></div>
+        <div><label class="f" for="accent">Accent colour</label>
+          <select id="accent"><option value="#ffc94d">Gold</option><option value="#4de1ff">Cyan</option><option value="#ff5fa2">Pink</option><option value="#7dff8a">Lime</option><option value="#ff7a45">Sunset</option></select></div>
+      </div>
+      <div class="row2">
+        <div><label class="f" for="speed">Pace</label>
+          <select id="speed"><option value="fit" selected>Fit one story (60s)</option><option value="1.3">Relaxed</option><option value="1">Normal</option><option value="0.75">Snappy</option></select></div>
+        <div><label class="f" for="camera">Camera</label>
+          <select id="camera"><option value="fixed">Fixed map (renders in seconds)</option><option value="cinematic">Cinematic fly-through (slow render)</option></select></div>
+      </div>
+      <div class="row2">
+        <div><label class="f" for="fps">Smoothness</label>
+          <select id="fps"><option value="30">30 fps (smaller file)</option><option value="60">60 fps (silky)</option></select></div>
+      </div>
+      <div class="actions">
+        <button class="btn primary" id="build">Build &amp; preview</button>
+        <button class="btn" id="export" disabled>Export MP4</button>
+      </div>
+      <div class="status" id="status"></div>
+      <div class="hint">Tip: add the country if a place is ambiguous (“Paris, France”), or type coordinates like “48.85, 2.35”. Instagram story segments are 60s max. Add music in Instagram with the music sticker.</div>
+    </div>
+  </div>
+  <div class="stage">
+    <div class="phone"><canvas id="out" width="1080" height="1920"></canvas></div>
+    <div class="controls">
+      <button class="btn" id="play" disabled>▶</button>
+      <input type="range" id="scrub" min="0" max="1" step="0.001" value="0" disabled>
+      <span class="time" id="time">0.0s / 0.0s</span>
+    </div>
+    <div class="bar" id="bar"><i></i></div>
+    <button class="btn primary" id="share" hidden>Save video to phone</button>
+  </div>
+</div>
+<div id="map"></div>
+
+<script type="module">
+import { Muxer, ArrayBufferTarget } from 'https://cdn.jsdelivr.net/npm/mp4-muxer@5/+esm';
+
+const W = 1080, H = 1920, R = 6371;
+const MODES = {
+  plane: { icon: '✈️', label: 'Flight' },
+  car:   { icon: '🚗', label: 'Drive', road: true },
+  bus:   { icon: '🚌', label: 'Bus', road: true },
+  train: { icon: '🚆', label: 'Train' },
+  boat:  { icon: '⛴️', label: 'Ferry' },
+  bike:  { icon: '🏍️', label: 'Ride', road: true },
+  walk:  { icon: '🚶', label: 'Walk' },
+};
+const ALIAS = { flight: 'plane', fly: 'plane', plane: 'plane', car: 'car', drive: 'car', cab: 'car', taxi: 'car', bus: 'bus', train: 'train',
+  boat: 'boat', ferry: 'boat', bike: 'bike', motorbike: 'bike', scooty: 'bike', ride: 'bike', walk: 'walk', trek: 'walk', hike: 'walk' };
+const TEXT_NAME = { plane: 'flight', car: 'drive', boat: 'ferry' };
+const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services/';
+const carto = s => ['a', 'b', 'c'].map(x => `https://${x}.basemaps.cartocdn.com/${s}/{z}/{x}/{y}@2x.png`);
+const BASEMAPS = {
+  satellite: { tiles: [ESRI + 'World_Imagery/MapServer/tile/{z}/{y}/{x}'], ref: [ESRI + 'Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}'], attr: 'Imagery © Esri, Maxar, Earthstar Geographics', zStop: 10 },
+  dark: { tiles: carto('dark_all'), attr: '© OpenStreetMap contributors © CARTO', zStop: 10.5 },
+  light: { tiles: carto('rastertiles/voyager'), attr: '© OpenStreetMap contributors © CARTO', zStop: 10.5 },
+};
+const EMOJI_FONT = '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
+
+// ---------- math ----------
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const rad = d => d * Math.PI / 180, deg = r => r * 180 / Math.PI;
+const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const easeIO = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+const easeOut = t => 1 - Math.pow(1 - t, 3);
+const easeBack = t => { const c = 1.9; return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2); };
+function hav([lo1, la1], [lo2, la2]) {
+  const a = Math.sin(rad(la2 - la1) / 2) ** 2 + Math.cos(rad(la1)) * Math.cos(rad(la2)) * Math.sin(rad(lo2 - lo1) / 2) ** 2;
+  return 2 * R * Math.asin(Math.min(1, Math.sqrt(a)));
+}
+function compass([lo1, la1], [lo2, la2]) {
+  const d = rad(lo2 - lo1), y = Math.sin(d) * Math.cos(rad(la2)), x = Math.cos(rad(la1)) * Math.sin(rad(la2)) - Math.sin(rad(la1)) * Math.cos(rad(la2)) * Math.cos(d);
+  return (deg(Math.atan2(y, x)) + 360) % 360;
+}
+const vec = ([lo, la]) => [Math.cos(rad(la)) * Math.cos(rad(lo)), Math.cos(rad(la)) * Math.sin(rad(lo)), Math.sin(rad(la))];
+function greatCircle(a, b) {
+  const va = vec(a), vb = vec(b);
+  const om = Math.acos(clamp(va[0] * vb[0] + va[1] * vb[1] + va[2] * vb[2], -1, 1));
+  if (om < 1e-9) return [a, b];
+  const n = clamp(Math.ceil(hav(a, b) / 15), 2, 256), pts = [];
+  for (let i = 0; i <= n; i++) {
+    const t = i / n, s = Math.sin(om), k1 = Math.sin((1 - t) * om) / s, k2 = Math.sin(t * om) / s;
+    const v = [0, 1, 2].map(j => k1 * va[j] + k2 * vb[j]);
+    pts.push([deg(Math.atan2(v[1], v[0])), deg(Math.asin(clamp(v[2], -1, 1)))]);
+  }
+  return pts;
+}
+// keep longitudes continuous so routes across the date line don't jump
+function unwrap(pts, prev) {
+  return pts.map(([x, y]) => { while (x - prev > 180) x -= 360; while (x - prev < -180) x += 360; prev = x; return [x, y]; });
+}
+function measure(pts) {
+  const cum = [0];
+  for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + hav(pts[i - 1], pts[i]));
+  return { pts, cum, len: cum[cum.length - 1] };
+}
+function along(path, f) {
+  const { pts, cum, len } = path, target = clamp(f, 0, 1) * len;
+  let lo = 0, hi = cum.length - 1;
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (cum[m] <= target) lo = m; else hi = m; }
+  const seg = cum[hi] - cum[lo], t = seg > 0 ? (target - cum[lo]) / seg : 0;
+  return { ll: [lerp(pts[lo][0], pts[hi][0], t), lerp(pts[lo][1], pts[hi][1], t)], i: lo };
+}
+function partial(path, f) {
+  if (f >= 1) return path.pts;
+  const { ll, i } = along(path, f);
+  return [...path.pts.slice(0, i + 1), ll];
+}
+// zoom at which spanKm fills the 1080px frame width
+const zoomFor = (spanKm, lat, frac = 0.72) => Math.log2(78271.5 * Math.cos(rad(lat)) * W * frac / Math.max(spanKm * 1000, 1));
+
+// ---------- data services (free, no key) ----------
+const cache = JSON.parse(localStorage.getItem('tr-geo') || '{}');
+let lastGeo = 0;
+async function geocode(q) {
+  const m = q.match(/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/);
+  if (m) return { ll: [+m[2], +m[1]], country: '', cc: '', display: `${m[1]}, ${m[2]}` };
+  const key = q.trim().toLowerCase();
+  if (cache[key]) return cache[key];
+  const wait = 1100 - (Date.now() - lastGeo); // Nominatim policy: max 1 request/second
+  if (wait > 0) await new Promise(r => setTimeout(r, wait));
+  lastGeo = Date.now();
+  const res = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&addressdetails=1&accept-language=en&q=${encodeURIComponent(q)}`);
+  if (!res.ok) throw new Error(`Place search failed (${res.status}). Try again in a minute.`);
+  const [hit] = await res.json();
+  const g = hit ? { ll: [+hit.lon, +hit.lat], country: hit.address?.country || '', cc: hit.address?.country_code || '', display: hit.display_name }
+    : await photon(q); // Nominatim needs exact spelling; Photon tolerates typos ("Dayara Bugyaal")
+  if (!g) return null;
+  cache[key] = g; localStorage.setItem('tr-geo', JSON.stringify(cache));
+  return g;
+}
+async function photon(q) {
+  try {
+    const j = await (await fetch(`https://photon.komoot.io/api/?limit=1&lang=en&q=${encodeURIComponent(q)}`)).json();
+    const f = j.features?.[0];
+    if (!f) return null;
+    const p = f.properties;
+    return { ll: f.geometry.coordinates, country: p.country || '', cc: (p.countrycode || '').toLowerCase(),
+      display: [p.name, p.county, p.state, p.country].filter(Boolean).join(', ') };
+  } catch { return null; }
+}
+async function roadRoute(a, b) {
+  try {
+    const res = await fetch(`https://router.project-osrm.org/route/v1/driving/${a[0]},${a[1]};${b[0]},${b[1]}?overview=full&geometries=geojson`, { signal: AbortSignal.timeout(9000) });
+    const j = await res.json();
+    return j.code === 'Ok' ? j.routes[0].geometry.coordinates : null;
+  } catch { return null; } // no road (sea crossing) or server busy: fall back to a straight arc
+}
+
+// ---------- map ----------
+const $ = id => document.getElementById(id);
+const out = $('out'), ctx = out.getContext('2d');
+let accent = '#ffc94d', basemap = 'satellite', flat = false;
+const EMPTY = { type: 'FeatureCollection', features: [] };
+function makeStyle() {
+  const bm = BASEMAPS[basemap];
+  const raster = { 'raster-fade-duration': 0, 'raster-resampling': 'linear' };
+  const glow = { 'line-color': accent, 'line-width': ['interpolate', ['linear'], ['zoom'], 1, 12, 10, 24], 'line-blur': ['interpolate', ['linear'], ['zoom'], 1, 6, 10, 10], 'line-opacity': .95 };
+  const core = { 'line-color': '#ffffff', 'line-width': ['interpolate', ['linear'], ['zoom'], 1, 3.2, 10, 5.5] };
+  const round = { 'line-cap': 'round', 'line-join': 'round' };
+  const dem = { type: 'raster-dem', tiles: ['https://tiles.mapterhorn.com/{z}/{x}/{y}.webp'], tileSize: 512, maxzoom: 12, encoding: 'terrarium' };
+  return {
+    version: 8,
+    projection: { type: flat ? 'mercator' : 'globe' },
+    sky: { 'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 0, 1, 5, 1, 7, 0] },
+    ...(flat ? {} : { terrain: { source: 'dem', exaggeration: 1.7 } }),
+    sources: {
+      dem, hs: { ...dem },
+      base: { type: 'raster', tiles: bm.tiles, tileSize: 256, maxzoom: 18 },
+      ...(bm.ref ? { ref: { type: 'raster', tiles: bm.ref, tileSize: 256, maxzoom: 13 } } : {}),
+      ground: { type: 'geojson', data: EMPTY, tolerance: 0.2 },
+      flight: { type: 'geojson', data: EMPTY, tolerance: 0.2 },
+    },
+    layers: [
+      { id: 'base', type: 'raster', source: 'base', paint: { ...raster, ...(basemap === 'satellite' ? { 'raster-saturation': .15, 'raster-contrast': .08 } : {}) } },
+      { id: 'hills', type: 'hillshade', source: 'hs', paint: { 'hillshade-exaggeration': basemap === 'satellite' ? .3 : .55, 'hillshade-shadow-color': 'rgba(5,8,30,.7)', 'hillshade-highlight-color': 'rgba(255,235,210,.3)', 'hillshade-illumination-anchor': 'map' } },
+      ...(bm.ref ? [{ id: 'ref', type: 'raster', source: 'ref', paint: { ...raster, 'raster-opacity': .55 } }] : []),
+      { id: 'ground-glow', type: 'line', source: 'ground', layout: round, paint: glow },
+      { id: 'ground-core', type: 'line', source: 'ground', layout: round, paint: core },
+      { id: 'flight-glow', type: 'line', source: 'flight', layout: round, paint: glow },
+      { id: 'flight-core', type: 'line', source: 'flight', layout: { 'line-join': 'round' }, paint: { ...core, 'line-dasharray': [2, 1.6] } },
+    ],
+  };
+}
+const map = new maplibregl.Map({
+  container: 'map', style: makeStyle(), center: [10, 30], zoom: 2.2, interactive: false, attributionControl: false,
+  pixelRatio: 1, fadeDuration: 0, preserveDrawingBuffer: true, canvasContextAttributes: { preserveDrawingBuffer: true, antialias: true },
+});
+const mapReady = new Promise(r => map.once('load', r));
+
+// ---------- static layers: space backdrop + vignette ----------
+function prerender(fn) { const c = document.createElement('canvas'); c.width = W; c.height = H; fn(c.getContext('2d')); return c; }
+const space = prerender(g => {
+  const bg = g.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#020309'); bg.addColorStop(1, '#070b22');
+  g.fillStyle = bg; g.fillRect(0, 0, W, H);
+  for (const [x, y, r, c] of [[200, 500, 600, 'rgba(90,60,200,.18)'], [900, 1400, 700, 'rgba(30,120,220,.14)'], [700, 300, 400, 'rgba(220,60,160,.08)']]) {
+    const n = g.createRadialGradient(x, y, 0, x, y, r); n.addColorStop(0, c); n.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = n; g.fillRect(0, 0, W, H);
+  }
+  let s = 7; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 520; i++) {
+    g.globalAlpha = .25 + rnd() * .75; g.fillStyle = rnd() < .12 ? '#cfe0ff' : '#fff';
+    g.beginPath(); g.arc(rnd() * W, rnd() * H, rnd() < .06 ? 2.2 : rnd() * 1.3 + .3, 0, 7); g.fill();
+  }
+});
+const vignette = prerender(g => {
+  const v = g.createRadialGradient(W / 2, H / 2, H * .3, W / 2, H / 2, H * .75);
+  v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,.55)');
+  g.fillStyle = v; g.fillRect(0, 0, W, H);
+  const top = g.createLinearGradient(0, 0, 0, 520); top.addColorStop(0, 'rgba(0,0,0,.55)'); top.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = top; g.fillRect(0, 0, W, 520);
+  const bot = g.createLinearGradient(0, H - 700, 0, H); bot.addColorStop(0, 'rgba(0,0,0,0)'); bot.addColorStop(1, 'rgba(0,0,0,.6)');
+  g.fillStyle = bot; g.fillRect(0, H - 700, W, 700);
+});
+const PLANE = new Path2D('M0 -50 C6 -50 8 -42 8 -31 L8 -12 L50 12 L50 21 L8 9 L6 33 L19 43 L19 50 L0 44 L-19 50 L-19 43 L-6 33 L-8 9 L-50 21 L-50 12 L-8 -12 L-8 -31 C-8 -42 -6 -50 0 -50 Z');
+
+// ---------- trip + timeline ----------
+let trip = null, tl = null, cur = null;
+
+function buildTimeline(speed) {
+  const segs = []; let t = 0;
+  const push = (type, dur, k) => { segs.push({ type, start: t, dur, k }); t += dur; };
+  push('intro', 3.6 * speed);
+  trip.stops.forEach((s, k) => {
+    s.arrive = t;
+    push('hold', (s.revisit ? .6 : 1.5) * speed, k);
+    const L = trip.legs[k], lg = Math.log10(1 + (L?.km || 0) / 5);
+    // trips back to a place already seen are a quick swoop so round trips don't double the video
+    if (L) push('leg', (L.ret ? clamp(1.1 + .3 * lg, 1.2, 2) : clamp(2.4 + 1.3 * lg, 2.6, 7.5)) * speed, k);
+  });
+  push('outro', 5.5 * speed);
+  return { segs, total: t };
+}
+
+function stateAt(T) {
+  const seg = tl.segs.find(s => T < s.start + s.dur) || tl.segs[tl.segs.length - 1];
+  const t = clamp((T - seg.start) / seg.dur, 0, 1), S = trip.stops, zS = trip.zStop, PUSH = .35;
+  let center, zoom, done = 0, legP = 0, pad = 0;
+  if (seg.type === 'intro') {
+    const s0 = S[0].disp, c0 = [s0[0] - 75, clamp(s0[1] * .4, -30, 30)];
+    const tc = easeOut(t), tz = easeIO(t);
+    center = [lerp(c0[0], s0[0], tc), lerp(c0[1], s0[1], tc)];
+    zoom = lerp(1.9, zS, tz);
+  } else if (seg.type === 'hold') {
+    center = S[seg.k].disp; zoom = zS + PUSH * Math.sin(t * Math.PI / 2); done = seg.k;
+  } else if (seg.type === 'leg') {
+    const L = trip.legs[seg.k];
+    legP = easeIO(t); center = along(L.path, legP).ll; done = seg.k;
+    const base = lerp(zS + PUSH, zS, t), bump = smooth(0, .38, t) * (1 - smooth(.62, 1, t));
+    zoom = lerp(base, L.zoom, bump);
+  } else {
+    const last = S[S.length - 1].disp, f = trip.fit, tt = easeIO(clamp(t / .6, 0, 1));
+    center = [lerp(last[0], f.center[0], tt), lerp(last[1], f.center[1], tt)];
+    zoom = lerp(zS + PUSH, f.zoom, tt) - .15 * smooth(.6, 1, t);
+    done = trip.legs.length; pad = tt;
+  }
+  // camera turns to face the direction of travel; return trips keep the old heading (reads as "going back")
+  let brg = 0;
+  if (seg.type === 'hold') brg = S[seg.k].brg;
+  else if (seg.type === 'leg') { const L = trip.legs[seg.k]; brg = lerp(L.b0, L.b1, smooth(0, .5, t)); }
+  else if (seg.type === 'outro') { const b = S[S.length - 1].brg; brg = lerp(b, Math.round(b / 360) * 360, easeIO(clamp(t / .6, 0, 1))); }
+  const pf = clamp((zoom - 4.5) / 5, 0, 1);
+  // outro: frame the whole route between the title (top) and the stats card (bottom)
+  const padding = { top: 420 * pad, bottom: 620 * pad, left: 0, right: 0 };
+  return { T, seg, type: seg.type, k: seg.k, t, center, zoom, done, legP, padding, pitch: 60 * pf, bearing: brg + 6 * Math.sin(T * .3) * pf };
+}
+
+let routeKey = '';
+function setRoute(st) {
+  const key = st.done + ':' + st.legP.toFixed(4);
+  if (key === routeKey) return;
+  routeKey = key;
+  const fc = { ground: [], flight: [] };
+  trip.legs.forEach((L, j) => {
+    const f = j < st.done ? 1 : j === st.done && st.type === 'leg' ? st.legP : 0;
+    if (f <= 0) return;
+    fc[L.mode === 'plane' ? 'flight' : 'ground'].push({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: partial(L.path, f) } });
+  });
+  map.getSource('ground')?.setData({ type: 'FeatureCollection', features: fc.ground });
+  map.getSource('flight')?.setData({ type: 'FeatureCollection', features: fc.flight });
+}
+
+function apply(T) {
+  cur = stateAt(T);
+  if (trip.fixed) {
+    const s = clamp(2 ** (cur.zoom - trip.fit.zoom), 1, RES), [px, py] = raw(cur.center), hw = W / 2 / s, hh = H / 2 / s;
+    camv = { s, cx: clamp(px, hw, W - hw), cy: clamp(py, hh, H - hh) };
+    return composite();
+  }
+  map.jumpTo({ center: cur.center, zoom: cur.zoom, pitch: cur.pitch, bearing: cur.bearing, padding: cur.padding });
+  setRoute(cur);
+  map.triggerRepaint();
+}
+
+// ---------- overlay drawing ----------
+function fitFont(text, weight, size, family, maxW) {
+  for (; size > 14; size -= 2) { ctx.font = `${weight} ${size}px ${family}`; if (ctx.measureText(text).width <= maxW) break; }
+  return size;
+}
+function pill(x, y, w, h, r) { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); }
+function glass(x, y, w, h, r) {
+  pill(x, y, w, h, r); ctx.fillStyle = 'rgba(8,10,22,.62)'; ctx.fill();
+  ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(255,255,255,.16)'; ctx.stroke();
+}
+const fmt = n => Math.round(n).toLocaleString('en-US');
+const visible = ll => { const c = map.getCenter(); return hav([c.lng, c.lat], ll) < R * 1.3; };
+const PHONE = matchMedia('(pointer: coarse)').matches;
+const RES = PHONE ? 2 : 4; // fixed mode renders the map at RES× so zooming in stays sharp; phones can't hold a 4× image
+let camv = { s: 1, cx: W / 2, cy: H / 2 };
+const view = ([x, y]) => [(x - camv.cx) * camv.s + W / 2, (y - camv.cy) * camv.s + H / 2];
+const raw = ll => { const p = map.project(ll); return [p.x, p.y]; };
+const proj = ll => trip?.fixed ? view(raw(ll)) : raw(ll);
+function textShadow(on) { ctx.shadowColor = on ? 'rgba(0,0,0,.65)' : 'transparent'; ctx.shadowBlur = on ? 22 : 0; }
+
+function drawStops(st) {
+  const S = trip.stops, last = S.length - 1;
+  let ck = -1, big = 0;
+  if (st.type === 'hold') { ck = st.k; big = 1; } else if (st.type === 'leg') { ck = st.k; big = 1 - smooth(0, .14, st.t); }
+  if (big <= 0) ck = -1;
+  const bigPlace = ck >= 0 ? S[ck].place : -1;
+  // one marker per place (round trips revisit places), in visit order so earlier places win label space
+  const pts = [];
+  S.forEach((s, k) => {
+    if (s.revisit || st.T < s.arrive || !visible(s.disp)) return;
+    const [x, y] = proj(s.disp);
+    if (x > -300 && x < W + 300 && y > -300 && y < H + 300) pts.push({ s, k, x, y });
+  });
+  const taken = pts.map(p => ({ x: p.x - 16, y: p.y - 16, w: 32, h: 32 }));
+  const hit = r => taken.some(o => r.x < o.x + o.w && o.x < r.x + r.w && r.y < o.y + o.h && o.y < r.y + r.h);
+  const B = pts.find(p => p.k === bigPlace);
+  let bl = null;
+  if (B) {
+    const s = S[ck], age = st.T - s.arrive;
+    const sub = (ck === 0 ? 'START' : s.revisit ? (s.place === 0 ? 'BACK HOME' : 'BACK IN') : ck === last ? 'FINAL STOP' : `STOP ${s.num}`) + (s.country ? ' · ' + s.country.toUpperCase() : '');
+    const fs = fitFont(s.name, 800, 56, 'Inter', 760), w1 = ctx.measureText(s.name).width;
+    ctx.font = '700 22px Inter'; ctx.letterSpacing = '3px'; const w2 = ctx.measureText(sub).width; ctx.letterSpacing = '0px';
+    bl = { s, sub, fs, w: Math.max(w1, w2) + 76, h: fs + 78, pop: easeBack(clamp(age / .6, 0, 1)), a: clamp(age / .25, 0, 1) * big };
+    taken.push({ x: B.x - bl.w / 2, y: B.y - 58 - bl.h, w: bl.w, h: bl.h });
+  }
+  ctx.save();
+  for (const p of pts) {
+    const age = st.T - p.s.arrive, pop = easeBack(clamp(age / .6, 0, 1)), a = clamp(age / .25, 0, 1);
+    if (p === B) for (let i = 0; i < 2; i++) {
+      const f = (st.T * .8 + i * .5) % 1;
+      ctx.globalAlpha = (1 - f) * big * .85; ctx.strokeStyle = accent; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.arc(p.x, p.y, 14 + 70 * f, 0, 7); ctx.stroke();
+    }
+    ctx.globalAlpha = a; ctx.shadowColor = accent; ctx.shadowBlur = 24; ctx.fillStyle = accent;
+    ctx.beginPath(); ctx.arc(p.x, p.y, 13 * pop, 0, 7); ctx.fill();
+    ctx.shadowBlur = 0; ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(p.x, p.y, 5.5 * pop, 0, 7); ctx.fill();
+  }
+  ctx.font = '800 30px Inter'; textShadow(true); ctx.fillStyle = '#fff';
+  for (const p of pts) {
+    const alpha = clamp((st.T - p.s.arrive) / .25, 0, 1) * (p === B ? 1 - big : 1);
+    if (alpha <= 0) continue;
+    const tw = ctx.measureText(p.s.name).width;
+    // try above, below, right, left of the dot; skip the label if all overlap
+    const spot = [[p.x - tw / 2, p.y - 56], [p.x - tw / 2, p.y + 22], [p.x + 22, p.y - 17], [p.x - 22 - tw, p.y - 17]]
+      .map(([x, y]) => ({ x: x - 4, y, w: tw + 8, h: 34 })).find(r => !hit(r));
+    if (!spot) continue;
+    taken.push(spot);
+    ctx.globalAlpha = alpha; ctx.textAlign = 'left'; ctx.fillText(p.s.name, spot.x + 4, spot.y + 27);
+  }
+  textShadow(false);
+  if (bl && bl.a > 0) {
+    const { s, sub, fs, w, h, pop } = bl;
+    ctx.globalAlpha = bl.a; ctx.translate(B.x, B.y - 40); ctx.scale(pop, pop);
+    ctx.shadowColor = 'rgba(0,0,0,.5)'; ctx.shadowBlur = 40; glass(-w / 2, -h - 18, w, h, 28); ctx.shadowBlur = 0;
+    ctx.fillStyle = 'rgba(8,10,22,.62)'; ctx.beginPath(); ctx.moveTo(-14, -19); ctx.lineTo(14, -19); ctx.lineTo(0, -2); ctx.fill();
+    ctx.textAlign = 'center'; ctx.fillStyle = accent; ctx.font = '700 22px Inter'; ctx.letterSpacing = '3px';
+    ctx.fillText(sub, 0, -h + 22); ctx.letterSpacing = '0px';
+    ctx.fillStyle = '#fff'; ctx.font = `800 ${fs}px Inter`; ctx.fillText(s.name, 0, -38);
+  }
+  ctx.restore();
+}
+
+function drawTrail(st) {
+  if (st.type !== 'leg') return;
+  const L = trip.legs[st.k], p = st.legP, len = Math.min(p, .2), N = 32;
+  if (len <= .002) return;
+  const pts = []; for (let i = 0; i <= N; i++) pts.push(proj(along(L.path, p - len + len * i / N).ll));
+  const line = from => { ctx.beginPath(); ctx.moveTo(...pts[from]); for (let i = from + 1; i <= N; i++) ctx.lineTo(...pts[i]); ctx.stroke(); };
+  ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.globalCompositeOperation = 'lighter';
+  // stacked strokes that start later and later: brighter and wider toward the head, like a comet
+  for (let l = 0; l < 8; l++) { ctx.strokeStyle = accent; ctx.globalAlpha = .13; ctx.lineWidth = 6 + 26 * l / 8; line(Math.floor(l * N / 8)); }
+  ctx.strokeStyle = '#fff'; ctx.globalAlpha = .85; ctx.lineWidth = 4; line(N >> 1);
+  for (let i = 0; i < 22; i++) {
+    const f = (st.T * 1.4 + i * .618) % 1, q = pts[Math.max(0, Math.round(N - f * N * .7))], ang = i * 2.399 + st.T * 2, r = f * 30;
+    ctx.globalAlpha = (1 - f) * .9; ctx.fillStyle = i % 3 ? accent : '#fff';
+    ctx.beginPath(); ctx.arc(q[0] + Math.cos(ang) * r, q[1] + Math.sin(ang) * r, 3.4 * (1 - f) + .6, 0, 7); ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawProgress(st) {
+  const P = trip.stops.filter(s => !s.revisit), n = P.length;
+  const a = st.type === 'intro' ? smooth(.85, 1, st.t) : 1;
+  if (n < 2 || a <= 0) return;
+  const seen = P.filter(s => st.T >= s.arrive).length;
+  const L = st.type === 'leg' ? trip.legs[st.k] : null;
+  const fill = Math.max(0, seen - 1 + (L && !L.ret ? st.legP : 0));
+  const gap = Math.min(64, (W - 240) / (n - 1)), x0 = W / 2 - gap * (n - 1) / 2, y = 1660;
+  ctx.save(); ctx.globalAlpha = a; ctx.lineCap = 'round';
+  ctx.strokeStyle = 'rgba(255,255,255,.22)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x0 + gap * (n - 1), y); ctx.stroke();
+  ctx.strokeStyle = accent; ctx.shadowColor = accent; ctx.shadowBlur = 14; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x0 + gap * fill, y); ctx.stroke();
+  P.forEach((s, i) => {
+    const on = i < seen, curDot = i === seen - 1, x = x0 + gap * i;
+    ctx.shadowBlur = curDot ? 22 : on ? 10 : 0; ctx.fillStyle = on ? accent : 'rgba(255,255,255,.45)';
+    ctx.beginPath(); ctx.arc(x, y, curDot ? 11 + 2 * Math.sin(st.T * 5) : on ? 8 : 5.5, 0, 7); ctx.fill();
+    if (curDot) { ctx.shadowBlur = 0; ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x, y, 4.5, 0, 7); ctx.fill(); }
+  });
+  ctx.restore();
+}
+
+let lastAng = 0;
+function drawVehicle(st) {
+  if (st.type !== 'leg') return;
+  const L = trip.legs[st.k], p = st.legP;
+  const pos = proj(along(L.path, p).ll), a = proj(along(L.path, Math.max(0, p - .004)).ll), b = proj(along(L.path, Math.min(1, p + .004)).ll);
+  if (Math.hypot(b[0] - a[0], b[1] - a[1]) > .5) lastAng = Math.atan2(b[1] - a[1], b[0] - a[0]) + Math.PI / 2;
+  const alt = smooth(0, .3, st.t) * (1 - smooth(.7, 1, st.t)), [x, y] = pos;
+  ctx.save();
+  if (L.mode === 'plane') {
+    const s = .95 + .6 * alt;
+    ctx.save(); ctx.translate(x + 30 * alt + 6, y + 46 * alt + 8); ctx.rotate(lastAng); ctx.scale(s * .9, s * .9);
+    ctx.filter = 'blur(5px)'; ctx.fillStyle = 'rgba(0,0,0,.38)'; ctx.fill(PLANE); ctx.restore();
+    ctx.translate(x, y); ctx.rotate(lastAng); ctx.scale(s, s);
+    ctx.shadowColor = accent; ctx.shadowBlur = 30; ctx.fillStyle = '#fff'; ctx.fill(PLANE);
+    ctx.shadowBlur = 0; ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(0,0,0,.25)'; ctx.stroke(PLANE);
+  } else {
+    const bob = Math.sin(st.T * 9) * 2;
+    ctx.shadowColor = accent; ctx.shadowBlur = 34; ctx.fillStyle = '#fff';
+    ctx.beginPath(); ctx.arc(x, y + bob, 42, 0, 7); ctx.fill(); ctx.shadowBlur = 0;
+    ctx.lineWidth = 5; ctx.strokeStyle = accent; ctx.stroke();
+    ctx.font = `46px ${EMOJI_FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(MODES[L.mode].icon, x, y + bob + 2);
+  }
+  ctx.restore();
+}
+
+function drawTitles(st) {
+  ctx.save(); ctx.textAlign = 'center'; textShadow(true);
+  if (st.type === 'intro') {
+    const a = smooth(.04, .22, st.t) * (1 - smooth(.6, .78, st.t)), rise = 50 * smooth(.6, .78, st.t);
+    if (a > 0) {
+      ctx.globalAlpha = a;
+      ctx.fillStyle = accent; ctx.font = '700 26px Inter'; ctx.letterSpacing = '10px'; ctx.fillText('TRIP RECAP', W / 2 + 5, 800 - rise); ctx.letterSpacing = '0px';
+      ctx.fillStyle = '#fff'; fitFont(trip.title, 900, 128, 'Fraunces', W - 140); ctx.fillText(trip.title, W / 2, 940 - rise);
+      if (trip.subtitle) { ctx.font = '600 38px Inter'; ctx.globalAlpha = a * .85; ctx.fillText(trip.subtitle, W / 2, 1010 - rise); }
+    }
+  }
+  const ha = st.type === 'intro' ? smooth(.8, 1, st.t) : 1;
+  if (ha > 0) {
+    ctx.globalAlpha = ha; ctx.fillStyle = '#fff';
+    fitFont(trip.title, 900, 66, 'Fraunces', W - 180); ctx.fillText(trip.title, W / 2, 330);
+    if (trip.subtitle) { ctx.fillStyle = accent; ctx.font = '700 24px Inter'; ctx.letterSpacing = '6px'; ctx.fillText(trip.subtitle.toUpperCase(), W / 2 + 3, 380); ctx.letterSpacing = '0px'; }
+  }
+  ctx.restore();
+}
+
+function drawLegCard(st) {
+  if (st.type !== 'leg') return;
+  const a = smooth(0, .1, st.t) * (1 - smooth(.88, 1, st.t));
+  if (a <= 0) return;
+  const L = trip.legs[st.k], S = trip.stops;
+  const l1 = L.ret ? `Back to ${S[st.k + 1].name}` : `${S[st.k].name}  →  ${S[st.k + 1].name}`, l2 = `${MODES[L.mode].label.toUpperCase()}  ·  ${fmt(L.km * st.legP)} KM`;
+  ctx.save(); ctx.globalAlpha = a; ctx.textAlign = 'center';
+  const fs = fitFont(l1, 800, 46, 'Inter', W - 300), w1 = ctx.measureText(l1).width;
+  ctx.font = '700 24px Inter'; ctx.letterSpacing = '4px'; const w2 = ctx.measureText(l2).width; ctx.letterSpacing = '0px';
+  const w = Math.max(w1, w2) + 190, h = 150, x = (W - w) / 2, y = 1430 + (1 - a) * 30;
+  ctx.shadowColor = 'rgba(0,0,0,.5)'; ctx.shadowBlur = 40; glass(x, y, w, h, 40); ctx.shadowBlur = 0;
+  ctx.fillStyle = accent; ctx.beginPath(); ctx.arc(x + 75, y + h / 2, 44, 0, 7); ctx.fill();
+  ctx.font = `44px ${EMOJI_FONT}`; ctx.textBaseline = 'middle'; ctx.fillText(MODES[L.mode].icon, x + 75, y + h / 2 + 2); ctx.textBaseline = 'alphabetic';
+  const cx = x + 135 + (w - 155) / 2;
+  ctx.fillStyle = '#fff'; ctx.font = `800 ${fs}px Inter`; ctx.fillText(l1, cx, y + 72);
+  ctx.fillStyle = accent; ctx.font = '700 24px Inter'; ctx.letterSpacing = '4px'; ctx.fillText(l2, cx + 2, y + 114); ctx.letterSpacing = '0px';
+  ctx.restore();
+}
+
+function drawOutro(st) {
+  if (st.type !== 'outro') return;
+  const a = smooth(.3, .48, st.t), c = easeOut(clamp((st.t - .34) / .42, 0, 1));
+  if (a <= 0) return;
+  const third = trip.countries > 1 ? [trip.countries, 'COUNTRIES'] : trip.trips > 1 ? [trip.trips, 'TRIPS'] : [1, 'COUNTRY'];
+  const stats = [[fmt(trip.km * c), 'KILOMETRES'], [Math.round(trip.places * c), 'PLACES'], [Math.round(third[0] * c), third[1]]];
+  const w = W - 140, h = 230, x = 70, y = 1360 + (1 - a) * 40;
+  ctx.save(); ctx.globalAlpha = a;
+  ctx.shadowColor = 'rgba(0,0,0,.5)'; ctx.shadowBlur = 50; glass(x, y, w, h, 44); ctx.shadowBlur = 0;
+  ctx.textAlign = 'center';
+  stats.forEach(([v, l], i) => {
+    const cx = x + w * (i + .5) / 3;
+    if (i) { ctx.fillStyle = 'rgba(255,255,255,.14)'; ctx.fillRect(x + w * i / 3 - 1, y + 50, 2, h - 100); }
+    ctx.fillStyle = '#fff'; fitFont(String(v), 900, 84, 'Fraunces', w / 3 - 40); ctx.fillText(v, cx, y + 128);
+    ctx.fillStyle = accent; ctx.font = '700 20px Inter'; ctx.letterSpacing = '4px'; ctx.fillText(l, cx + 2, y + 170); ctx.letterSpacing = '0px';
+  });
+  ctx.restore();
+}
+
+const GRAIN = (() => { const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'), d = g.createImageData(256, 256);
+  for (let i = 0; i < d.data.length; i += 4) { const v = Math.random() * 255; d.data[i] = d.data[i + 1] = d.data[i + 2] = v; d.data[i + 3] = 255; }
+  g.putImageData(d, 0, 0); return c; })();
+const leak = prerender(g => {
+  const r = g.createRadialGradient(80, 120, 0, 80, 120, 900); r.addColorStop(0, 'rgba(255,170,80,.22)'); r.addColorStop(1, 'rgba(255,170,80,0)');
+  g.fillStyle = r; g.fillRect(0, 0, W, H);
+  const r2 = g.createRadialGradient(W, H, 0, W, H, 800); r2.addColorStop(0, 'rgba(80,140,255,.14)'); r2.addColorStop(1, 'rgba(80,140,255,0)');
+  g.fillStyle = r2; g.fillRect(0, 0, W, H);
+});
+function gradeMap(g, w = W, h = H) {
+  g.filter = 'saturate(1.18) contrast(1.07)'; g.drawImage(map.getCanvas(), 0, 0, w, h); g.filter = 'none';
+  // colour grade: warm soft-light wash + golden light leak, so it reads as film rather than a map
+  g.globalCompositeOperation = 'soft-light'; g.fillStyle = 'rgba(255,160,80,.32)'; g.fillRect(0, 0, w, h);
+  g.globalCompositeOperation = 'screen'; g.drawImage(leak, 0, 0, w, h);
+  g.globalCompositeOperation = 'source-over';
+}
+// fixed camera: routes drawn in 2D from screen points projected once, so no map re-render per frame
+function drawRoutes2D(st) {
+  ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  trip.legs.forEach((L, j) => {
+    const f = j < st.done ? 1 : j === st.done && st.type === 'leg' ? st.legP : 0;
+    if (f <= 0) return;
+    const { ll, i } = along(L.path, f), path = new Path2D();
+    [...L.scr.slice(0, i + 1).map(view), proj(ll)].forEach((q, n) => n ? path.lineTo(...q) : path.moveTo(...q));
+    ctx.setLineDash([]); ctx.strokeStyle = accent; ctx.globalAlpha = .55; ctx.lineWidth = 9; ctx.stroke(path);
+    ctx.globalAlpha = 1; ctx.shadowColor = accent; ctx.shadowBlur = 14; ctx.strokeStyle = '#fff'; ctx.lineWidth = 3;
+    ctx.setLineDash(L.mode === 'plane' ? [10, 9] : []); ctx.stroke(path); ctx.shadowBlur = 0;
+  });
+  ctx.restore();
+}
+function composite() {
+  if (!cur || !trip) return;
+  ctx.globalAlpha = 1;
+  ctx.drawImage(space, 0, 0);
+  if (trip.fixed) { ctx.globalAlpha = cur.type === 'intro' ? smooth(.05, .55, cur.t) : 1; ctx.drawImage(trip.still, (camv.cx - W / 2 / camv.s) * RES, (camv.cy - H / 2 / camv.s) * RES, W / camv.s * RES, H / camv.s * RES, 0, 0, W, H); ctx.globalAlpha = 1; }
+  else gradeMap(ctx);
+  ctx.drawImage(vignette, 0, 0);
+  if (trip.fixed) drawRoutes2D(cur);
+  drawStops(cur); drawTrail(cur); drawVehicle(cur); drawTitles(cur); drawLegCard(cur); drawOutro(cur); drawProgress(cur);
+  ctx.save(); ctx.globalCompositeOperation = 'overlay'; ctx.globalAlpha = .07;
+  const gx = (cur.T * 997 % 256) | 0, gy = (cur.T * 577 % 256) | 0;
+  ctx.fillStyle = ctx.createPattern(GRAIN, 'repeat'); ctx.translate(-gx, -gy); ctx.fillRect(0, 0, W + 256, H + 256); ctx.restore();
+  ctx.save(); ctx.globalAlpha = .55; ctx.fillStyle = '#fff'; ctx.font = '500 17px Inter'; ctx.textAlign = 'right';
+  ctx.fillText(BASEMAPS[basemap].attr + ' · Terrain © Mapterhorn', W - 24, H - 24); ctx.restore();
+}
+map.on('render', () => { if (!exporting) composite(); });
+
+// ---------- form ----------
+const toText = stops => stops.filter(s => s.q).map((s, i) => i ? `${TEXT_NAME[s.mode] || s.mode} ${s.q}` : s.q).join('\n');
+const fromText = txt => txt.split('\n').map(l => l.trim()).filter(Boolean).map(l => {
+  const [w, ...rest] = l.split(/\s+/), m = ALIAS[w.toLowerCase()];
+  return m && rest.length ? { mode: m, q: rest.join(' ') } : { mode: 'plane', q: l };
+});
+const form = { stopsEl: $('stops') };
+const DEFAULT = { title: 'Monsoon Escape', subtitle: 'August 2026', speed: 'fit', stops: fromText(`Mumbai
+drive Lonavala
+drive Mumbai
+flight Goa
+drive Gokarna
+train Bangalore
+drive Mysore
+drive Coorg`) };
+function renderStops(stops) {
+  form.stopsEl.innerHTML = '';
+  stops.forEach((s, i) => {
+    const row = document.createElement('div'); row.className = 'stop';
+    row.innerHTML = `<div class="n">${i + 1}</div>
+      <select aria-label="How you got to stop ${i + 1}" ${i ? '' : 'disabled'}>${Object.entries(MODES).map(([k, m]) => `<option value="${k}" ${k === s.mode ? 'selected' : ''}>${m.icon} ${m.label}</option>`).join('')}</select>
+      <input type="text" aria-label="Stop ${i + 1}" placeholder="${i ? 'Next place' : 'Where you started'}">
+      <button class="x" title="Remove stop" aria-label="Remove stop ${i + 1}">×</button>
+      <div class="res"></div>`;
+    row.querySelector('input').value = s.q;
+    row.querySelector('.x').onclick = () => { const all = readForm().stops; all.splice(i, 1); renderStops(all.length ? all : [{ q: '', mode: 'plane' }]); save(); };
+    form.stopsEl.append(row);
+  });
+}
+function readForm() {
+  return {
+    title: $('title').value.trim() || 'My Trip', subtitle: $('subtitle').value.trim(),
+    stops: [...form.stopsEl.children].map(r => ({ q: r.querySelector('input').value.trim(), mode: r.querySelector('select').value })),
+    basemap: $('basemap').value, accent: $('accent').value, speed: $('speed').value, fps: $('fps').value, camera: $('camera').value,
+  };
+}
+const save = () => localStorage.setItem('tr-form-v2', JSON.stringify(readForm()));
+const saved = JSON.parse(localStorage.getItem('tr-form-v2') || 'null') || DEFAULT;
+$('title').value = saved.title; $('subtitle').value = saved.subtitle;
+for (const k of ['basemap', 'accent', 'speed', 'fps', 'camera']) if (saved[k]) $(k).value = saved[k];
+renderStops(saved.stops);
+document.addEventListener('input', save);
+$('add').onclick = () => { const s = readForm().stops; s.push({ q: '', mode: 'plane' }); renderStops(s); save(); form.stopsEl.lastChild.querySelector('input').focus(); };
+$('astext').onclick = () => {
+  const show = $('list').hidden;
+  if (show) $('list').value = toText(readForm().stops);
+  $('list').hidden = $('listhint').hidden = !show; form.stopsEl.hidden = $('add').hidden = show;
+  $('astext').textContent = show ? 'Done' : 'Type as list';
+};
+$('list').oninput = () => { const s = fromText($('list').value); renderStops(s.length ? s : [{ q: '', mode: 'plane' }]); save(); };
+function status(msg, err) { $('status').textContent = msg; $('status').classList.toggle('err', !!err); }
+
+// ---------- build ----------
+async function build() {
+  stopPlay();
+  const f = readForm(), entries = f.stops.filter(s => s.q);
+  if (entries.length < 2) return status('Add at least two stops.', true);
+  $('build').disabled = true; $('export').disabled = true;
+  try {
+    status('Finding places…');
+    const rows = [...form.stopsEl.children].filter(r => r.querySelector('input').value.trim());
+    const stops = [];
+    for (const [i, s] of entries.entries()) {
+      const g = await geocode(s.q), res = rows[i].querySelector('.res');
+      res.textContent = g ? '✓ ' + g.display : 'Not found: add the country or use coordinates';
+      res.classList.toggle('bad', !g);
+      if (!g) throw new Error(`Couldn't find “${s.q}”.`);
+      stops.push({ ...g, name: s.q.split(',')[0].trim(), mode: s.mode });
+    }
+    let num = 0;
+    stops.forEach((s, k) => { s.place = stops.findIndex(o => hav(o.ll, s.ll) < 2); s.revisit = s.place < k; if (!s.revisit) s.num = ++num; });
+    status('Drawing routes…');
+    let prev = stops[0].ll[0]; stops[0].disp = stops[0].ll;
+    const legs = [];
+    for (let k = 0; k < stops.length - 1; k++) {
+      const a = stops[k].ll, b = stops[k + 1].ll, mode = stops[k + 1].mode;
+      const road = MODES[mode].road ? await roadRoute(a, b) : null;
+      const pts = unwrap(road ? [a, ...road, b] : greatCircle(a, b), prev);
+      prev = pts[pts.length - 1][0];
+      stops[k + 1].disp = pts[pts.length - 1];
+      const path = measure(pts), mid = along(path, .5).ll;
+      const span = 2 * Math.max(...pts.map(p => hav(mid, p)));
+      legs.push({ mode, path, km: path.len, ret: stops[k + 1].revisit, zoom: clamp(zoomFor(span, mid[1]), 1.9, 14) });
+    }
+    let brg = 0; stops[0].brg = 0;
+    legs.forEach((L, k) => {
+      L.b0 = brg;
+      if (!L.ret) brg += ((compass(stops[k].ll, stops[k + 1].ll) - brg) % 360 + 540) % 360 - 180;
+      L.b1 = stops[k + 1].brg = brg;
+    });
+    const uniq = stops.filter(s => !s.revisit), lngs = uniq.map(s => s.disp[0]), lats = uniq.map(s => s.disp[1]);
+    const center = [(Math.min(...lngs) + Math.max(...lngs)) / 2, (Math.min(...lats) + Math.max(...lats)) / 2];
+    const wKm = (Math.max(...lngs) - Math.min(...lngs)) * 111.32 * Math.cos(rad(center[1])), hKm = (Math.max(...lats) - Math.min(...lats)) * 111.32;
+    basemap = f.basemap; accent = f.accent; flat = f.camera !== 'cinematic';
+    const fitZoom = clamp(Math.min(zoomFor(wKm * 1.25, center[1], (W - 200) / W), zoomFor(hKm * 1.25, center[1], 780 / W)), 1.8, BASEMAPS[basemap].zStop);
+    trip = {
+      title: f.title, subtitle: f.subtitle, stops, legs, zStop: f.camera === 'cinematic' ? BASEMAPS[basemap].zStop : fitZoom + Math.log2(3.4),
+      km: legs.reduce((s, l) => s + l.km, 0), places: uniq.length, trips: legs.filter((l, k) => stops[k].place === 0).length, countries: new Set(stops.map(s => s.cc || s.country).filter(Boolean)).size || 1,
+      fit: { center, zoom: fitZoom },
+    };
+    // 'fit' speeds everything up just enough to land under Instagram's 60s story limit
+    tl = buildTimeline(f.speed === 'fit' ? clamp(59 / buildTimeline(1).total, .45, 1) : +f.speed);
+    map.setStyle(makeStyle(), { diff: false }); routeKey = ''; // diff:false so 'style.load' always fires
+    await new Promise(r => map.once('style.load', r));
+    trip.fixed = f.camera !== 'cinematic';
+    if (trip.fixed) {
+      status('Loading the map…');
+      // one big 3x map image, stitched from RES×RES normal-size shots (a single huge WebGL canvas fails to load)
+      const fitCam = { center: trip.fit.center, zoom: trip.fit.zoom, pitch: 0, bearing: 0, padding: { top: 420, bottom: 620, left: 0, right: 0 } };
+      map.jumpTo(fitCam);
+      const centers = [];
+      for (let j = 0; j < RES; j++) for (let i = 0; i < RES; i++) centers.push([i, j, map.unproject([(i + .5) * W / RES, (j + .5) * H / RES])]);
+      const graded = document.createElement('canvas'); graded.width = W * RES; graded.height = H * RES;
+      const gg = graded.getContext('2d'); gg.drawImage(space, 0, 0, W * RES, H * RES);
+      for (const [n, [i, j, c]] of centers.entries()) {
+        status(`Loading the map ${n + 1}/${centers.length}…`);
+        map.jumpTo({ center: c, zoom: trip.fit.zoom + Math.log2(RES), pitch: 0, bearing: 0, padding: { top: 0, bottom: 0, left: 0, right: 0 } });
+        await settled(15000);
+        gg.filter = 'saturate(1.18) contrast(1.07)'; gg.drawImage(map.getCanvas(), i * W, j * H, W, H); gg.filter = 'none';
+      }
+      gg.globalCompositeOperation = 'soft-light'; gg.fillStyle = 'rgba(255,160,80,.32)'; gg.fillRect(0, 0, W * RES, H * RES);
+      gg.globalCompositeOperation = 'screen'; gg.drawImage(leak, 0, 0, W * RES, H * RES);
+      trip.still = graded;
+      map.jumpTo(fitCam);
+      legs.forEach(L => { L.scr = L.path.pts.map(raw); });
+    }
+    await Promise.all(['900 64px Fraunces', '800 40px Inter', '700 20px Inter', '600 20px Inter'].map(x => document.fonts.load(x)));
+    $('scrub').max = tl.total; $('scrub').disabled = false; $('play').disabled = false; $('export').disabled = false;
+    status(`Ready: ${tl.total.toFixed(1)}s video, ${fmt(trip.km)} km.` + (tl.total > 60 ? ' Over 60s: Instagram will split it into several story slides. Try the Snappy pace.' : ''));
+    play(0);
+  } catch (e) { status(e.message, true); }
+  finally { $('build').disabled = false; }
+}
+$('build').onclick = build;
+
+// ---------- preview ----------
+let playing = false, t0 = 0, raf = 0;
+function play(from = +$('scrub').value) {
+  if (from >= tl.total - .05) from = 0;
+  playing = true; $('play').textContent = '❚❚'; t0 = performance.now() - from * 1000;
+  cancelAnimationFrame(raf); raf = requestAnimationFrame(loop);
+}
+function stopPlay() { playing = false; $('play').textContent = '▶'; cancelAnimationFrame(raf); }
+function showTime(T) { $('time').textContent = `${T.toFixed(1)}s / ${tl.total.toFixed(1)}s`; $('scrub').value = T; }
+function loop(now) {
+  if (!playing) return;
+  const T = (now - t0) / 1000;
+  if (T >= tl.total) { apply(tl.total); showTime(tl.total); return stopPlay(); }
+  apply(T); showTime(T);
+  raf = requestAnimationFrame(loop);
+}
+$('play').onclick = () => playing ? stopPlay() : play();
+$('scrub').oninput = e => { stopPlay(); apply(+e.target.value); showTime(+e.target.value); };
+
+// ---------- export (frame-by-frame, waits for map tiles so no blurry frames) ----------
+let exporting = false;
+function settled(ms = 6000) {
+  return new Promise(res => {
+    const done = () => { clearTimeout(to); res(); };
+    const to = setTimeout(() => { map.off('idle', done); res(); }, ms);
+    map.once('idle', done); map.triggerRepaint();
+  });
+}
+async function exportVideo() {
+  // shortcut: needs WebCodecs (Chrome/Edge 94+, Safari 16.4+, Firefox 130+); no realtime MediaRecorder fallback.
+  if (!('VideoEncoder' in window)) return status('This browser can’t encode video. Use Chrome, Edge or a recent Safari.', true);
+  stopPlay();
+  const fps = +$('fps').value, N = Math.ceil(tl.total * fps);
+  let config;
+  for (const codec of ['avc1.640033', 'avc1.4d0033', 'avc1.42003e']) {
+    const c = { codec, width: W, height: H, bitrate: fps > 30 ? 14e6 : 10e6, framerate: fps, avc: { format: 'avc' } };
+    if ((await VideoEncoder.isConfigSupported(c)).supported) { config = c; break; }
+  }
+  if (!config) return status('Your browser can’t encode H.264 video. Try Chrome.', true);
+  exporting = true;
+  for (const id of ['build', 'export', 'play', 'scrub']) $(id).disabled = true;
+  $('bar').style.display = 'block';
+  const muxer = new Muxer({ target: new ArrayBufferTarget(), video: { codec: 'avc', width: W, height: H, frameRate: fps }, fastStart: 'in-memory' });
+  let fail = null;
+  const enc = new VideoEncoder({ output: (chunk, meta) => muxer.addVideoChunk(chunk, meta), error: e => { fail = e; } });
+  enc.configure(config);
+  const started = performance.now();
+  try {
+    for (let i = 0; i < N; i++) {
+      if (fail) throw fail;
+      apply(i / fps); if (!trip.fixed) { await settled(); composite(); }
+      const frame = new VideoFrame(out, { timestamp: Math.round(i * 1e6 / fps), duration: Math.round(1e6 / fps) });
+      enc.encode(frame, { keyFrame: i % (fps * 2) === 0 }); frame.close();
+      while (enc.encodeQueueSize > 6) await new Promise(r => setTimeout(r, 4));
+      const el = (performance.now() - started) / 1000, eta = el / (i + 1) * (N - i - 1);
+      $('bar').firstElementChild.style.width = `${(i + 1) / N * 100}%`;
+      showTime(i / fps);
+      status(`Rendering frame ${i + 1} of ${N}. About ${Math.ceil(eta)}s left. Keep this tab open.`);
+    }
+    await enc.flush(); muxer.finalize();
+    const blob = new Blob([muxer.target.buffer], { type: 'video/mp4' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = (trip.title.replace(/[^\w-]+/g, '-').replace(/^-|-$/g, '') || 'trip') + '-recap.mp4';
+    const file = new File([blob], a.download, { type: 'video/mp4' });
+    if (PHONE && navigator.canShare?.({ files: [file] })) {
+      // phones: the share sheet has "Save Video"; it needs a fresh tap, so offer a button
+      $('share').hidden = false;
+      $('share').onclick = () => navigator.share({ files: [file] }).catch(() => {});
+    } else a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 600000);
+    status(`Done: ${a.download} (${(blob.size / 1e6).toFixed(1)} MB). ${PHONE ? 'Tap Save video to phone, then post it as a story.' : 'AirDrop it to your phone and post it as a story.'}`);
+  } catch (e) { status('Export failed: ' + (e.message || e), true); }
+  finally {
+    enc.state !== 'closed' && enc.close();
+    exporting = false; $('bar').style.display = 'none';
+    for (const id of ['build', 'export', 'play', 'scrub']) $(id).disabled = false;
+  }
+}
+$('export').onclick = exportVideo;
+
+// self-check of the route math (shows in console if broken)
+console.assert(Math.abs(hav([2.35, 48.85], [-0.13, 51.51]) - 343) < 5, 'haversine Paris-London ≈ 343km');
+console.assert(Math.abs(compass([77.2, 28.6], [77.2, 30]) - 0) < 1e-6 && Math.abs(compass([0, 0], [1, 0]) - 90) < 1e-6, 'compass bearing');
+console.assert(Math.abs(unwrap([[170, 0], [-170, 0]], 170)[1][0] - 190) < 1e-9, 'unwrap across date line');
+console.assert(JSON.stringify(fromText('Delhi\nbus Dehradun')) === JSON.stringify([{mode:'plane',q:'Delhi'},{mode:'bus',q:'Dehradun'}]) , 'list parse');
+console.assert(Math.abs(along(measure([[0, 0], [10, 0]]), .5).ll[0] - 5) < 1e-6, 'along midpoint');
+
+const ENDS = Date.parse('2026-12-26T21:30:00Z');
+if (location.protocol !== 'file:') {
+  const tick = () => {
+    const ms = ENDS - Date.now();
+    if (ms <= 0) {
+      document.body.innerHTML = '<div class="ended"><div><h1>This drop has ended ✨</h1><p class="lede">The trip recap maker was live for 48 hours. Thanks for mapping your travels!</p></div></div>';
+      return true;
+    }
+    $('left').hidden = false;
+    $('left').textContent = `⏳ Live for ${Math.floor(ms / 36e5)}h ${Math.floor(ms / 6e4) % 60}m more`;
+  };
+  if (tick()) throw new Error('drop ended');
+  setInterval(tick, 30000);
+}
+if (/Instagram|FBAN|FBAV/.test(navigator.userAgent)) $('inapp').hidden = false;
+
+await mapReady;
+window.__tr = { build, exportVideo, apply, get tl() { return tl; }, composite, map };
+build();
+</script>
+</body>
+</html>
