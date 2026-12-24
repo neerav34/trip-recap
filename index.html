@@ -477,27 +477,6 @@ function drawTrail(st) {
   ctx.restore();
 }
 
-function drawProgress(st) {
-  const P = trip.stops.filter(s => !s.revisit), n = P.length;
-  const a = st.type === 'intro' ? smooth(.85, 1, st.t) : 1;
-  if (n < 2 || a <= 0) return;
-  const seen = P.filter(s => st.T >= s.arrive).length;
-  const L = st.type === 'leg' ? trip.legs[st.k] : null;
-  const fill = Math.max(0, seen - 1 + (L && !L.ret ? st.legP : 0));
-  const gap = Math.min(64, (W - 240) / (n - 1)), x0 = W / 2 - gap * (n - 1) / 2, y = 1660;
-  ctx.save(); ctx.globalAlpha = a; ctx.lineCap = 'round';
-  ctx.strokeStyle = 'rgba(255,255,255,.22)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x0 + gap * (n - 1), y); ctx.stroke();
-  ctx.strokeStyle = accent; ctx.shadowColor = accent; ctx.shadowBlur = 14; ctx.lineWidth = 4;
-  ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x0 + gap * fill, y); ctx.stroke();
-  P.forEach((s, i) => {
-    const on = i < seen, curDot = i === seen - 1, x = x0 + gap * i;
-    ctx.shadowBlur = curDot ? 22 : on ? 10 : 0; ctx.fillStyle = on ? accent : 'rgba(255,255,255,.45)';
-    ctx.beginPath(); ctx.arc(x, y, curDot ? 11 + 2 * Math.sin(st.T * 5) : on ? 8 : 5.5, 0, 7); ctx.fill();
-    if (curDot) { ctx.shadowBlur = 0; ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x, y, 4.5, 0, 7); ctx.fill(); }
-  });
-  ctx.restore();
-}
-
 let lastAng = 0;
 function drawVehicle(st) {
   if (st.type !== 'leg') return;
@@ -601,7 +580,7 @@ function composite() {
   else gradeMap(ctx);
   ctx.drawImage(vignette, 0, 0);
   if (trip.fixed) drawRoutes2D(cur);
-  drawStops(cur); drawTrail(cur); drawVehicle(cur); drawTitles(cur); drawOutro(cur); drawProgress(cur);
+  drawStops(cur); drawTrail(cur); drawVehicle(cur); drawTitles(cur); drawOutro(cur);
   ctx.save(); ctx.globalCompositeOperation = 'overlay'; ctx.globalAlpha = .07;
   const gx = (cur.T * 997 % 256) | 0, gy = (cur.T * 577 % 256) | 0;
   ctx.fillStyle = ctx.createPattern(GRAIN, 'repeat'); ctx.translate(-gx, -gy); ctx.fillRect(0, 0, W + 256, H + 256); ctx.restore();
@@ -714,8 +693,8 @@ async function build() {
       km: legs.reduce((s, l) => s + l.km, 0), places: uniq.length, trips: legs.filter((l, k) => stops[k].place === 0).length, countries: new Set(stops.map(s => s.cc || s.country).filter(Boolean)).size || 1,
       fit: { center, zoom: fitZoom },
     };
-    // 'fit' speeds everything up just enough to land under Instagram's 60s story limit
-    tl = buildTimeline(f.speed === 'fit' ? clamp((59 - 9.6) / (buildTimeline(1).total - 9.6), .35, 1) : +f.speed);
+    // 'fit' speeds the journey up to land at ~54s, safely under Instagram's 60s story limit
+    tl = buildTimeline(f.speed === 'fit' ? clamp((54 - 9.6) / (buildTimeline(1).total - 9.6), .3, 1) : +f.speed);
     map.setStyle(makeStyle(), { diff: false }); routeKey = ''; // diff:false so 'style.load' always fires
     await new Promise(r => map.once('style.load', r));
     trip.fixed = f.camera !== 'cinematic';
