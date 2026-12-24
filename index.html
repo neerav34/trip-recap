@@ -89,7 +89,7 @@
         <div><label class="f" for="camera">Camera</label>
           <select id="camera"><option value="fixed">Fixed map (renders in seconds)</option><option value="cinematic">Cinematic fly-through (slow render)</option></select></div>
         <div><label class="f" for="zoom">Zoom at each place</label>
-          <select id="zoom"><option value="3">Close</option><option value="4" selected>Closer</option><option value="5">Closest (map takes longer to load)</option></select></div>
+          <select id="zoom"><option value="3">Close</option><option value="4">Closer</option><option value="5" selected>Closest</option></select></div>
       </div>
       <div class="row2">
         <div><label class="f" for="fps">Smoothness</label>
@@ -305,15 +305,15 @@ let trip = null, tl = null, cur = null;
 function buildTimeline(speed) {
   const segs = []; let t = 0;
   const push = (type, dur, k) => { segs.push({ type, start: t, dur, k }); t += dur; };
-  push('intro', 3.6 * speed);
+  push('intro', 3.6); // title and summary always get full time; only the journey speeds up
   trip.stops.forEach((s, k) => {
     s.arrive = t;
     push('hold', (s.revisit ? .6 : 1.5) * speed, k);
-    const L = trip.legs[k], lg = Math.log10(1 + (L?.km || 0) / 5);
-    // trips back to a place already seen are a quick swoop so round trips don't double the video
-    if (L) push('leg', (L.ret ? clamp(1.1 + .3 * lg, 1.2, 2) : clamp(2.4 + 1.3 * lg, 2.6, 7.5)) * speed, k);
+    const L = trip.legs[k];
+    // every trip gets the same time on screen, whatever the transport; trips back to a place already seen are a quick swoop
+    if (L) push('leg', (L.ret ? 1.6 : 5) * speed, k);
   });
-  push('outro', 5.5 * speed);
+  push('outro', 6);
   return { segs, total: t };
 }
 
@@ -544,25 +544,6 @@ function drawTitles(st) {
   ctx.restore();
 }
 
-function drawLegCard(st) {
-  if (st.type !== 'leg') return;
-  const a = smooth(0, .1, st.t) * (1 - smooth(.88, 1, st.t));
-  if (a <= 0) return;
-  const L = trip.legs[st.k], S = trip.stops;
-  const l1 = L.ret ? `Back to ${S[st.k + 1].name}` : `${S[st.k].name}  →  ${S[st.k + 1].name}`, l2 = `${MODES[L.mode].label.toUpperCase()}  ·  ${fmt(L.km * st.legP)} KM`;
-  ctx.save(); ctx.globalAlpha = a; ctx.textAlign = 'center';
-  const fs = fitFont(l1, 800, 46, 'Inter', W - 300), w1 = ctx.measureText(l1).width;
-  ctx.font = '700 24px Inter'; ctx.letterSpacing = '4px'; const w2 = ctx.measureText(l2).width; ctx.letterSpacing = '0px';
-  const w = Math.max(w1, w2) + 190, h = 150, x = (W - w) / 2, y = 1430 + (1 - a) * 30;
-  ctx.shadowColor = 'rgba(0,0,0,.5)'; ctx.shadowBlur = 40; glass(x, y, w, h, 40); ctx.shadowBlur = 0;
-  ctx.fillStyle = accent; ctx.beginPath(); ctx.arc(x + 75, y + h / 2, 44, 0, 7); ctx.fill();
-  ctx.font = `44px ${EMOJI_FONT}`; ctx.textBaseline = 'middle'; ctx.fillText(MODES[L.mode].icon, x + 75, y + h / 2 + 2); ctx.textBaseline = 'alphabetic';
-  const cx = x + 135 + (w - 155) / 2;
-  ctx.fillStyle = '#fff'; ctx.font = `800 ${fs}px Inter`; ctx.fillText(l1, cx, y + 72);
-  ctx.fillStyle = accent; ctx.font = '700 24px Inter'; ctx.letterSpacing = '4px'; ctx.fillText(l2, cx + 2, y + 114); ctx.letterSpacing = '0px';
-  ctx.restore();
-}
-
 function drawOutro(st) {
   if (st.type !== 'outro') return;
   const a = smooth(.3, .48, st.t), c = easeOut(clamp((st.t - .34) / .42, 0, 1));
@@ -620,7 +601,7 @@ function composite() {
   else gradeMap(ctx);
   ctx.drawImage(vignette, 0, 0);
   if (trip.fixed) drawRoutes2D(cur);
-  drawStops(cur); drawTrail(cur); drawVehicle(cur); drawTitles(cur); drawLegCard(cur); drawOutro(cur); drawProgress(cur);
+  drawStops(cur); drawTrail(cur); drawVehicle(cur); drawTitles(cur); drawOutro(cur); drawProgress(cur);
   ctx.save(); ctx.globalCompositeOperation = 'overlay'; ctx.globalAlpha = .07;
   const gx = (cur.T * 997 % 256) | 0, gy = (cur.T * 577 % 256) | 0;
   ctx.fillStyle = ctx.createPattern(GRAIN, 'repeat'); ctx.translate(-gx, -gy); ctx.fillRect(0, 0, W + 256, H + 256); ctx.restore();
@@ -734,7 +715,7 @@ async function build() {
       fit: { center, zoom: fitZoom },
     };
     // 'fit' speeds everything up just enough to land under Instagram's 60s story limit
-    tl = buildTimeline(f.speed === 'fit' ? clamp(59 / buildTimeline(1).total, .45, 1) : +f.speed);
+    tl = buildTimeline(f.speed === 'fit' ? clamp((59 - 9.6) / (buildTimeline(1).total - 9.6), .35, 1) : +f.speed);
     map.setStyle(makeStyle(), { diff: false }); routeKey = ''; // diff:false so 'style.load' always fires
     await new Promise(r => map.once('style.load', r));
     trip.fixed = f.camera !== 'cinematic';
@@ -855,7 +836,7 @@ console.assert(Math.abs(unwrap([[170, 0], [-170, 0]], 170)[1][0] - 190) < 1e-9, 
 console.assert(JSON.stringify(fromText('Delhi\nbus Dehradun')) === JSON.stringify([{mode:'plane',q:'Delhi'},{mode:'bus',q:'Dehradun'}]) , 'list parse');
 console.assert(Math.abs(along(measure([[0, 0], [10, 0]]), .5).ll[0] - 5) < 1e-6, 'along midpoint');
 
-const ENDS = Date.parse('2026-12-26T21:30:00Z');
+const ENDS = Date.parse('2026-12-26T22:15:00Z');
 if (location.protocol !== 'file:') {
   const tick = () => {
     const ms = ENDS - Date.now();
