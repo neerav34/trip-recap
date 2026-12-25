@@ -815,16 +815,16 @@ console.assert(Math.abs(unwrap([[170, 0], [-170, 0]], 170)[1][0] - 190) < 1e-9, 
 console.assert(JSON.stringify(fromText('Delhi\nbus Dehradun')) === JSON.stringify([{mode:'plane',q:'Delhi'},{mode:'bus',q:'Dehradun'}]) , 'list parse');
 console.assert(Math.abs(along(measure([[0, 0], [10, 0]]), .5).ll[0] - 5) < 1e-6, 'along midpoint');
 
-const ENDS = Date.parse('2026-12-26T22:15:00Z');
+const ENDS = Date.parse('2026-12-31T18:30:00Z'); // midnight IST, 1 Jan
 if (location.protocol !== 'file:') {
   const tick = () => {
     const ms = ENDS - Date.now();
     if (ms <= 0) {
-      document.body.innerHTML = '<div class="ended"><div><h1>This drop has ended ✨</h1><p class="lede">The trip recap maker was live for 48 hours. Thanks for mapping your travels!</p></div></div>';
+      document.body.innerHTML = '<div class="ended"><div><h1>This drop has ended ✨</h1><p class="lede">The trip recap maker was live till the end of 2026. Thanks for mapping your travels!</p></div></div>';
       return true;
     }
     $('left').hidden = false;
-    $('left').textContent = `⏳ Live for ${Math.floor(ms / 36e5)}h ${Math.floor(ms / 6e4) % 60}m more`;
+    $('left').textContent = ms > 864e5 ? `⏳ Live till 31 Dec midnight · ${Math.floor(ms / 864e5)}d ${Math.floor(ms / 36e5) % 24}h left` : `⏳ Live for ${Math.floor(ms / 36e5)}h ${Math.floor(ms / 6e4) % 60}m more`;
   };
   if (tick()) throw new Error('drop ended');
   setInterval(tick, 30000);
