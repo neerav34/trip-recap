@@ -792,6 +792,8 @@ async function exportVideo() {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob); a.download = (trip.title.replace(/[^\w-]+/g, '-').replace(/^-|-$/g, '') || 'trip') + '-recap.mp4';
     const file = new File([blob], a.download, { type: 'video/mp4' });
+    // visitor stats; a no-op when the counter is blocked or didn't load
+    try { window.goatcounter?.count?.({ path: 'video-made', title: 'Video made', event: true }); } catch {}
     if (PHONE && navigator.canShare?.({ files: [file] })) {
       // phones: the share sheet has "Save Video"; it needs a fresh tap, so offer a button
       $('share').hidden = false;
@@ -835,5 +837,6 @@ await mapReady;
 window.__tr = { build, exportVideo, apply, get tl() { return tl; }, composite, map };
 build();
 </script>
+<script data-goatcounter="https://triprecap.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
 </body>
 </html>
