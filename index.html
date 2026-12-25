@@ -216,8 +216,9 @@ async function geocode(q) {
 }
 async function photon(q) {
   try {
-    const j = await (await fetch(`https://photon.komoot.io/api/?limit=1&lang=en&q=${encodeURIComponent(q)}`)).json();
-    const f = j.features?.[0];
+    const j = await (await fetch(`https://photon.komoot.io/api/?limit=5&lang=en&q=${encodeURIComponent(q)}`)).json();
+    // fuzzy matches land on shops named after places ("Khatushyamji" → a Gorakhpur supermarket); nobody travels to one
+    const f = j.features?.find(f => !['shop', 'office', 'craft'].includes(f.properties.osm_key));
     if (!f) return null;
     const p = f.properties;
     return { ll: f.geometry.coordinates, country: p.country || '', cc: (p.countrycode || '').toLowerCase(),
